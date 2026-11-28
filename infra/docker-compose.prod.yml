@@ -1,0 +1,50 @@
+# Production stack for a Hostinger VPS (Ubuntu + Docker).
+# Run from the repo root:  docker compose --env-file .env -f infra/docker-compose.prod.yml up -d --build
+# Set DOMAIN, POSTGRES_PASSWORD and the rest in .env first (see README "Deploy to Hostinger").
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: srp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: srp
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U srp"], interval: 5s, retries: 10 }
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}"]
+    volumes: [redisdata:/data]
+  api:
+    build: { context: .., dockerfile: apps/api/Dockerfile }
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      DATABASE_URL: postgresql://srp:${POSTGRES_PASSWORD}@postgres:5432/srp
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      SEED_DEMO: "false"
+      CORS_ORIGINS: https://${DOMAIN}
+      APP_URL: https://${DOMAIN}
+      API_URL: https://${DOMAIN}
+      NODE_ENV: production
+    depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_started } }
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      args: { NEXT_PUBLIC_API_URL: "https://${DOMAIN}/api/v1" }
+    restart: unless-stopped
+    environment:
+      API_INTERNAL_URL: http://api:4000/api/v1
+    depends_on: [api]
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment: { DOMAIN: "${DOMAIN}" }
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+    depends_on: [web, api]
+volumes: { pgdata: {}, redisdata: {}, caddydata: {} }

@@ -1,0 +1,21 @@
+{
+  "name": "ssc-ranker-pro",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "turbo run dev --parallel",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "i18n:check": "node packages/i18n/check-parity.mjs",
+    "db:migrate": "pnpm --filter @srp/db migrate:dev",
+    "db:seed": "pnpm --filter @srp/db seed"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.0",
+    "typescript": "^5.8.3",
+    "prettier": "^3.5.3"
+  }
+}

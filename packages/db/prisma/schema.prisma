@@ -1,0 +1,1030 @@
+// SSC Ranker Pro - PostgreSQL schema
+// Language-neutral facts live on master rows; all human text lives in *Translation tables
+// keyed by (entityId, languageCode). Money is stored in integer paise.
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions", "fullTextSearchPostgres"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [citext, pg_trgm, vector]
+}
+
+// ───────────────────────── Enums ─────────────────────────
+enum RoleName {
+  STUDENT
+  COACH
+  ADMIN
+}
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+enum CoachApproval {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+enum SocialCategory {
+  GEN
+  OBC
+  SC
+  ST
+  EWS
+}
+enum LanguageMode {
+  EN
+  HI
+  BILINGUAL
+}
+enum TokenPurpose {
+  EMAIL_VERIFY
+  PASSWORD_RESET
+  OTP_LOGIN
+}
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+enum OptionKey {
+  A
+  B
+  C
+  D
+}
+enum QuestionSource {
+  MANUAL
+  EXCEL
+  AI
+  PYQ
+}
+enum QuestionStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  ARCHIVED
+}
+enum TranslatedBy {
+  HUMAN
+  AI
+}
+enum AiJobStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+}
+enum AiReviewStatus {
+  PENDING
+  ACCEPTED
+  EDITED
+  REJECTED
+}
+enum TestKind {
+  FULL
+  SECTIONAL
+  CHAPTER
+  PYQ
+  DAILY
+}
+enum TestStatus {
+  DRAFT
+  PUBLISHED
+  UNLISTED
+  ARCHIVED
+}
+enum AttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  AUTO_SUBMITTED
+  ABANDONED
+}
+enum ProctorEventType {
+  TAB_HIDDEN
+  WINDOW_BLUR
+  FULLSCREEN_EXIT
+  COPY
+  PASTE
+  CONTEXT_MENU
+  MULTI_SESSION
+  DEVTOOLS
+  NETWORK_OFFLINE
+}
+enum ProductType {
+  TEST
+  BUNDLE
+  PACKAGE
+  PLAN
+}
+enum OrderStatus {
+  CREATED
+  PAID
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+enum PaymentProviderName {
+  RAZORPAY
+  CASHFREE
+  STRIPE
+}
+enum PaymentStatus {
+  CREATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUNDED
+}
+enum TxnType {
+  CHARGE
+  REFUND
+  PAYOUT
+  COMMISSION
+}
+enum CouponType {
+  PERCENT
+  FLAT
+}
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  PROCESSED
+}
+enum PayoutStatus {
+  PENDING
+  PROCESSING
+  PAID
+  FAILED
+}
+enum PlanInterval {
+  MONTH
+  QUARTER
+  YEAR
+}
+enum SubscriptionStatus {
+  CREATED
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  EXPIRED
+}
+enum NotificationChannel {
+  EMAIL
+  SMS
+  WHATSAPP
+  PUSH
+  IN_APP
+}
+enum NotificationStatus {
+  QUEUED
+  SENT
+  FAILED
+}
+
+// ───────────────────────── Identity ─────────────────────────
+model Language {
+  code        String  @id @db.VarChar(8) // en, hi, mr, bn, ta, te, gu, pa
+  nameEnglish String
+  nameNative  String
+  script      String  @default("Latn")
+  direction   String  @default("ltr") // ltr | rtl
+  isActive    Boolean @default(false)
+  sortOrder   Int     @default(0)
+  users       User[]
+  @@map("languages")
+}
+
+model Role {
+  id    Int        @id @default(autoincrement())
+  name  RoleName   @unique
+  users UserRole[]
+  @@map("roles")
+}
+
+model User {
+  id                String     @id @default(uuid(7)) @db.Uuid
+  email             String     @unique @db.Citext
+  phoneEnc          String?    // AES-256-GCM encrypted
+  phoneHash         String?    @unique // HMAC for lookup
+  passwordHash      String?    // Argon2id; null for Google-only accounts
+  emailVerifiedAt   DateTime?  @db.Timestamptz
+  preferredLanguage String     @default("en") @db.VarChar(8)
+  language          Language   @relation(fields: [preferredLanguage], references: [code])
+  status            UserStatus @default(ACTIVE)
+  singleDeviceMode  Boolean    @default(false)
+  mfaSecretEnc      String?
+  lastLoginAt       DateTime?  @db.Timestamptz
+  createdAt         DateTime   @default(now()) @db.Timestamptz
+  updatedAt         DateTime   @updatedAt @db.Timestamptz
+  deletedAt         DateTime?  @db.Timestamptz
+
+  roles          UserRole[]
+  student        StudentProfile?
+  coach          CoachProfile?
+  admin          AdminProfile?
+  oauthAccounts  OAuthAccount[]
+  sessions       Session[]
+  tokens         VerificationToken[]
+  consents       Consent[]
+  attempts       Attempt[]
+  orders         Order[]
+  entitlements   Entitlement[]
+  notifications  Notification[]
+  refundRequests RefundRequest[]
+  subscriptions  Subscription[]
+
+  @@index([status, createdAt])
+  @@map("users")
+}
+
+model UserRole {
+  userId String @db.Uuid
+  roleId Int
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id])
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+model StudentProfile {
+  userId           String          @id @db.Uuid
+  user             User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName         String
+  stateCode        String?         @db.VarChar(4)
+  category         SocialCategory?
+  targetExamId     String?         @db.Uuid
+  dateOfBirth      DateTime?       @db.Date
+  testLanguageMode LanguageMode    @default(BILINGUAL)
+  parentalConsent  Boolean         @default(false)
+  @@map("student_profiles")
+}
+
+model CoachProfile {
+  userId          String        @id @db.Uuid
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName     String
+  slug            String        @unique
+  bio             String?
+  approvalStatus  CoachApproval @default(PENDING)
+  rejectionReason String?
+  approvedById    String?       @db.Uuid
+  approvedAt      DateTime?     @db.Timestamptz
+  revenueShareBps Int?          // per-coach override set by admin; null = platform default
+  panEnc          String?
+  gstin           String?
+  bankAccountEnc  String?
+  aiMonthlyQuota  Int           @default(500)
+  questions       Question[]
+  tests           Test[]
+  aiJobs          AiGenerationJob[]
+  payouts         CoachPayout[]
+  @@index([approvalStatus])
+  @@map("coach_profiles")
+}
+
+model AdminProfile {
+  userId      String @id @db.Uuid
+  user        User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permissions Json   @default("[]")
+  @@map("admin_profiles")
+}
+
+model OAuthAccount {
+  id                String @id @default(uuid(7)) @db.Uuid
+  userId            String @db.Uuid
+  user              User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider          String
+  providerAccountId String
+  @@unique([provider, providerAccountId])
+  @@map("oauth_accounts")
+}
+
+model Session {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  userId            String    @db.Uuid
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash  String    @unique
+  familyId          String    @db.Uuid // rotation family; reuse revokes the family
+  deviceFingerprint String?
+  userAgent         String?
+  ipHash            String?
+  createdAt         DateTime  @default(now()) @db.Timestamptz
+  lastUsedAt        DateTime  @default(now()) @db.Timestamptz
+  expiresAt         DateTime  @db.Timestamptz
+  revokedAt         DateTime? @db.Timestamptz
+  @@index([userId, revokedAt])
+  @@index([familyId])
+  @@map("sessions")
+}
+
+model VerificationToken {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  userId    String       @db.Uuid
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose   TokenPurpose
+  tokenHash String       @unique
+  attempts  Int          @default(0)
+  expiresAt DateTime     @db.Timestamptz
+  usedAt    DateTime?    @db.Timestamptz
+  createdAt DateTime     @default(now()) @db.Timestamptz
+  @@index([userId, purpose])
+  @@map("verification_tokens")
+}
+
+model Consent {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  userId      String    @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose     String
+  version     String
+  grantedAt   DateTime  @default(now()) @db.Timestamptz
+  withdrawnAt DateTime? @db.Timestamptz
+  @@index([userId, purpose])
+  @@map("consents")
+}
+
+// ───────────────────────── Catalogue ─────────────────────────
+model Exam {
+  id           String            @id @default(uuid(7)) @db.Uuid
+  code         String            @unique // SSC_CGL, SSC_CHSL ...
+  slug         String            @unique // ssc-cgl
+  isActive     Boolean           @default(true)
+  sortOrder    Int               @default(0)
+  translations ExamTranslation[]
+  subjects     Subject[]
+  tests        Test[]
+  @@map("exams")
+}
+
+model ExamTranslation {
+  examId       String @db.Uuid
+  exam         Exam   @relation(fields: [examId], references: [id], onDelete: Cascade)
+  languageCode String @db.VarChar(8)
+  name         String
+  description  String?
+  @@id([examId, languageCode])
+  @@map("exam_translations")
+}
+
+model Subject {
+  id           String               @id @default(uuid(7)) @db.Uuid
+  examId       String?              @db.Uuid
+  exam         Exam?                @relation(fields: [examId], references: [id])
+  code         String               @unique // QUANT, REASONING, GA, ENGLISH
+  translations SubjectTranslation[]
+  topics       Topic[]
+  questions    Question[]
+  sections     TestSection[]
+  @@map("subjects")
+}
+
+model SubjectTranslation {
+  subjectId    String  @db.Uuid
+  subject      Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  languageCode String  @db.VarChar(8)
+  name         String
+  @@id([subjectId, languageCode])
+  @@map("subject_translations")
+}
+
+model Topic {
+  id            String             @id @default(uuid(7)) @db.Uuid
+  subjectId     String             @db.Uuid
+  subject       Subject            @relation(fields: [subjectId], references: [id])
+  parentTopicId String?            @db.Uuid
+  parent        Topic?             @relation("TopicTree", fields: [parentTopicId], references: [id])
+  children      Topic[]            @relation("TopicTree")
+  slug          String
+  translations  TopicTranslation[]
+  questions     Question[]
+  @@unique([subjectId, slug])
+  @@map("topics")
+}
+
+model TopicTranslation {
+  topicId      String @db.Uuid
+  topic        Topic  @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  languageCode String @db.VarChar(8)
+  name         String
+  @@id([topicId, languageCode])
+  @@map("topic_translations")
+}
+
+model Category {
+  id    String @id @default(uuid(7)) @db.Uuid
+  slug  String @unique
+  name  Json   // { en: "...", hi: "..." }
+  tests Test[]
+  @@map("categories")
+}
+
+model Tag {
+  id        String        @id @default(uuid(7)) @db.Uuid
+  slug      String        @unique
+  name      Json
+  questions QuestionTag[]
+  @@map("tags")
+}
+
+// ───────────────────────── Question bank ─────────────────────────
+model Question {
+  id             String                @id @default(uuid(7)) @db.Uuid
+  coachId        String                @db.Uuid
+  coach          CoachProfile          @relation(fields: [coachId], references: [userId])
+  subjectId      String                @db.Uuid
+  subject        Subject               @relation(fields: [subjectId], references: [id])
+  topicId        String?               @db.Uuid
+  topic          Topic?                @relation(fields: [topicId], references: [id])
+  difficulty     Difficulty            @default(MEDIUM)
+  correctOption  OptionKey
+  source         QuestionSource        @default(MANUAL)
+  status         QuestionStatus        @default(DRAFT)
+  currentVersion Int                   @default(1)
+  contentHash    String
+  embedding      Unsupported("vector(1024)")?
+  createdAt      DateTime              @default(now()) @db.Timestamptz
+  updatedAt      DateTime              @updatedAt @db.Timestamptz
+  translations   QuestionTranslation[]
+  versions       QuestionVersion[]
+  tags           QuestionTag[]
+  testQuestions  TestQuestion[]
+  @@unique([coachId, contentHash])
+  @@index([coachId, status])
+  @@index([topicId, difficulty])
+  @@map("questions")
+}
+
+model QuestionTranslation {
+  questionId   String       @db.Uuid
+  question     Question     @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  languageCode String       @db.VarChar(8)
+  questionText String
+  optionA      String
+  optionB      String
+  optionC      String
+  optionD      String
+  explanation  String?
+  translatedBy TranslatedBy @default(HUMAN)
+  reviewedAt   DateTime?    @db.Timestamptz
+  // search_vector tsvector column + GIN/trigram indexes are added in a raw SQL migration
+  @@id([questionId, languageCode])
+  @@map("question_translations")
+}
+
+model QuestionVersion {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  questionId String   @db.Uuid
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  version    Int
+  snapshot   Json
+  changedBy  String   @db.Uuid
+  createdAt  DateTime @default(now()) @db.Timestamptz
+  @@unique([questionId, version])
+  @@map("question_versions")
+}
+
+model QuestionTag {
+  questionId String   @db.Uuid
+  tagId      String   @db.Uuid
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  tag        Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  @@id([questionId, tagId])
+  @@map("question_tags")
+}
+
+model AiGenerationJob {
+  id           String                 @id @default(uuid(7)) @db.Uuid
+  coachId      String                 @db.Uuid
+  coach        CoachProfile           @relation(fields: [coachId], references: [userId])
+  examCode     String
+  subjectId    String                 @db.Uuid
+  topicId      String?                @db.Uuid
+  topicLabel   String
+  difficulty   Difficulty
+  languageMode LanguageMode
+  count        Int
+  model        String
+  status       AiJobStatus            @default(QUEUED)
+  inputTokens  Int                    @default(0)
+  outputTokens Int                    @default(0)
+  costPaise    Int                    @default(0)
+  error        String?
+  createdAt    DateTime               @default(now()) @db.Timestamptz
+  completedAt  DateTime?              @db.Timestamptz
+  drafts       AiGeneratedQuestion[]
+  @@index([coachId, createdAt(sort: Desc)])
+  @@map("ai_generation_jobs")
+}
+
+model AiGeneratedQuestion {
+  id                  String          @id @default(uuid(7)) @db.Uuid
+  jobId               String          @db.Uuid
+  job                 AiGenerationJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  payload             Json
+  flags               String[]        @default([])
+  qualityScore        Int?
+  duplicateOfId       String?         @db.Uuid
+  reviewStatus        AiReviewStatus  @default(PENDING)
+  acceptedQuestionId  String?         @db.Uuid
+  createdAt           DateTime        @default(now()) @db.Timestamptz
+  @@index([jobId, reviewStatus])
+  @@map("ai_generated_questions")
+}
+
+// ───────────────────────── Tests & attempts ─────────────────────────
+model Test {
+  id                 String            @id @default(uuid(7)) @db.Uuid
+  coachId            String            @db.Uuid
+  coach              CoachProfile      @relation(fields: [coachId], references: [userId])
+  examId             String            @db.Uuid
+  exam               Exam              @relation(fields: [examId], references: [id])
+  categoryId         String?           @db.Uuid
+  category           Category?         @relation(fields: [categoryId], references: [id])
+  slug               String            @unique
+  kind               TestKind          @default(FULL)
+  difficulty         Difficulty        @default(MEDIUM)
+  durationSeconds    Int
+  marksCorrect       Decimal           @db.Decimal(5, 2)
+  marksNegative      Decimal           @db.Decimal(5, 2) // stored positive, e.g. 0.50
+  passingMarks       Decimal?          @db.Decimal(7, 2)
+  totalQuestions     Int               @default(0)
+  totalMarks         Decimal           @default(0) @db.Decimal(7, 2)
+  allowResume        Boolean           @default(true)
+  maxAttempts        Int               @default(1)
+  shuffleQuestions   Boolean           @default(false)
+  maxTabSwitches     Int?              // auto-submit after N, null = only warn
+  languagesAvailable String[]          @default(["en"])
+  isFree             Boolean           @default(false)
+  pricePaise         Int               @default(0)
+  status             TestStatus        @default(DRAFT)
+  version            Int               @default(1)
+  publishedAt        DateTime?         @db.Timestamptz
+  scheduledStartAt   DateTime?         @db.Timestamptz
+  createdAt          DateTime          @default(now()) @db.Timestamptz
+  updatedAt          DateTime          @updatedAt @db.Timestamptz
+  translations       TestTranslation[]
+  sections           TestSection[]
+  questions          TestQuestion[]
+  attempts           Attempt[]
+  @@index([examId, status, publishedAt(sort: Desc)])
+  @@index([coachId, status])
+  @@map("tests")
+}
+
+model TestTranslation {
+  testId       String  @db.Uuid
+  test         Test    @relation(fields: [testId], references: [id], onDelete: Cascade)
+  languageCode String  @db.VarChar(8)
+  title        String
+  description  String?
+  instructions String?
+  @@id([testId, languageCode])
+  @@map("test_translations")
+}
+
+model TestSection {
+  id              String         @id @default(uuid(7)) @db.Uuid
+  testId          String         @db.Uuid
+  test            Test           @relation(fields: [testId], references: [id], onDelete: Cascade)
+  subjectId       String         @db.Uuid
+  subject         Subject        @relation(fields: [subjectId], references: [id])
+  order           Int
+  durationSeconds Int?
+  marksCorrect    Decimal?       @db.Decimal(5, 2)
+  marksNegative   Decimal?       @db.Decimal(5, 2)
+  questions       TestQuestion[]
+  results         AttemptSectionResult[]
+  @@unique([testId, order])
+  @@map("test_sections")
+}
+
+model TestQuestion {
+  testId          String      @db.Uuid
+  questionId      String      @db.Uuid
+  sectionId       String      @db.Uuid
+  order           Int
+  questionVersion Int
+  test            Test        @relation(fields: [testId], references: [id], onDelete: Cascade)
+  question        Question    @relation(fields: [questionId], references: [id])
+  section         TestSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  @@id([testId, questionId])
+  @@index([testId, order])
+  @@map("test_questions")
+}
+
+model Attempt {
+  id               String          @id @default(uuid(7)) @db.Uuid
+  userId           String          @db.Uuid
+  user             User            @relation(fields: [userId], references: [id])
+  testId           String          @db.Uuid
+  test             Test            @relation(fields: [testId], references: [id])
+  testVersion      Int
+  status           AttemptStatus   @default(IN_PROGRESS)
+  languageMode     LanguageMode    @default(BILINGUAL)
+  shuffleSeed      Int?
+  startedAt        DateTime        @default(now()) @db.Timestamptz
+  deadlineAt       DateTime        @db.Timestamptz
+  submittedAt      DateTime?       @db.Timestamptz
+  lastSeq          Int             @default(0)
+  timeSpentSeconds Int?
+  score            Decimal?        @db.Decimal(7, 2)
+  correct          Int?
+  wrong            Int?
+  unattempted      Int?
+  accuracy         Decimal?        @db.Decimal(5, 2)
+  percentile       Decimal?        @db.Decimal(5, 2)
+  air              Int?
+  stateRank        Int?
+  categoryRank     Int?
+  riskScore        Int             @default(0)
+  excludedFromRank Boolean         @default(false)
+  clientMeta       Json?
+  createdAt        DateTime        @default(now()) @db.Timestamptz
+  responses        Response[]
+  sectionResults   AttemptSectionResult[]
+  proctorEvents    ProctorEvent[]
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([testId, status])
+  @@index([status, deadlineAt])
+  @@map("attempts")
+}
+
+model Response {
+  attemptId       String     @db.Uuid
+  questionId      String     @db.Uuid
+  attempt         Attempt    @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  selectedOption  OptionKey?
+  isMarkedReview  Boolean    @default(false)
+  timeSpentMs     Int        @default(0)
+  seq             Int
+  answeredAt      DateTime   @default(now()) @db.Timestamptz
+  @@id([attemptId, questionId])
+  @@map("responses")
+}
+
+model AttemptSectionResult {
+  attemptId        String      @db.Uuid
+  sectionId        String      @db.Uuid
+  attempt          Attempt     @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  section          TestSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  score            Decimal     @db.Decimal(7, 2)
+  correct          Int
+  wrong            Int
+  unattempted      Int
+  timeSpentSeconds Int
+  @@id([attemptId, sectionId])
+  @@map("attempt_section_results")
+}
+
+model ProctorEvent {
+  id         String           @id @default(uuid(7)) @db.Uuid
+  attemptId  String           @db.Uuid
+  attempt    Attempt          @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  type       ProctorEventType
+  occurredAt DateTime         @db.Timestamptz
+  meta       Json?
+  @@index([attemptId, type])
+  @@map("proctor_events")
+}
+
+model Leaderboard {
+  testId        String         @db.Uuid
+  userId        String         @db.Uuid
+  bestAttemptId String         @db.Uuid
+  score         Decimal        @db.Decimal(7, 2)
+  timeSpent     Int
+  air           Int?
+  stateCode     String?        @db.VarChar(4)
+  category      SocialCategory?
+  updatedAt     DateTime       @updatedAt @db.Timestamptz
+  @@id([testId, userId])
+  @@index([testId, score(sort: Desc), timeSpent])
+  @@map("leaderboards")
+}
+
+// ───────────────────────── Commerce ─────────────────────────
+model Product {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  type        ProductType
+  refId       String      @db.Uuid // test / bundle / package / plan id
+  coachId     String?     @db.Uuid
+  pricePaise  Int
+  gstRateBps  Int         @default(1800)
+  validityDays Int?
+  isActive    Boolean     @default(true)
+  orderItems  OrderItem[]
+  @@unique([type, refId])
+  @@map("products")
+}
+
+model Bundle {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  coachId      String       @db.Uuid
+  slug         String       @unique
+  title        Json
+  isPackage    Boolean      @default(false)
+  items        BundleItem[]
+  @@map("bundles")
+}
+
+model BundleItem {
+  bundleId String @db.Uuid
+  testId   String @db.Uuid
+  bundle   Bundle @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  @@id([bundleId, testId])
+  @@map("bundle_items")
+}
+
+model Plan {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  code          String         @unique
+  interval      PlanInterval
+  pricePaise    Int
+  examIds       String[]       @db.Uuid
+  providerPlanId String?
+  subscriptions Subscription[]
+  @@map("plans")
+}
+
+model Coupon {
+  id            String             @id @default(uuid(7)) @db.Uuid
+  code          String             @unique // stored upper-case
+  type          CouponType
+  value         Int                // percent (0-100) or paise
+  minOrderPaise Int                @default(0)
+  maxUses       Int?
+  usedCount     Int                @default(0)
+  perUserLimit  Int                @default(1)
+  validFrom     DateTime           @db.Timestamptz
+  validTo       DateTime           @db.Timestamptz
+  productIds    String[]           @db.Uuid // empty = all products
+  isActive      Boolean            @default(true)
+  redemptions   CouponRedemption[]
+  orders        Order[]
+  @@map("coupons")
+}
+
+model CouponRedemption {
+  id       String   @id @default(uuid(7)) @db.Uuid
+  couponId String   @db.Uuid
+  coupon   Coupon   @relation(fields: [couponId], references: [id])
+  userId   String   @db.Uuid
+  orderId  String   @unique @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz
+  @@index([couponId, userId])
+  @@map("coupon_redemptions")
+}
+
+model Order {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  userId         String        @db.Uuid
+  user           User          @relation(fields: [userId], references: [id])
+  status         OrderStatus   @default(CREATED)
+  subtotalPaise  Int
+  discountPaise  Int           @default(0)
+  gstPaise       Int
+  totalPaise     Int
+  couponId       String?       @db.Uuid
+  coupon         Coupon?       @relation(fields: [couponId], references: [id])
+  placeOfSupply  String?       @db.VarChar(4)
+  idempotencyKey String        @unique
+  createdAt      DateTime      @default(now()) @db.Timestamptz
+  paidAt         DateTime?     @db.Timestamptz
+  items          OrderItem[]
+  payments       Payment[]
+  invoice        Invoice?
+  refundRequests RefundRequest[]
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("orders")
+}
+
+model OrderItem {
+  id         String  @id @default(uuid(7)) @db.Uuid
+  orderId    String  @db.Uuid
+  order      Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId  String  @db.Uuid
+  product    Product @relation(fields: [productId], references: [id])
+  pricePaise Int
+  coachId    String? @db.Uuid
+  coachShareBps Int?  // split snapshot at payment time; never recomputed
+  @@map("order_items")
+}
+
+model Payment {
+  id                String              @id @default(uuid(7)) @db.Uuid
+  orderId           String              @db.Uuid
+  order             Order               @relation(fields: [orderId], references: [id])
+  provider          PaymentProviderName
+  providerOrderId   String              @unique
+  providerPaymentId String?             @unique
+  status            PaymentStatus       @default(CREATED)
+  amountPaise       Int
+  method            String?
+  createdAt         DateTime            @default(now()) @db.Timestamptz
+  @@map("payments")
+}
+
+model WebhookEvent {
+  id         String              @id // provider event id, for idempotency
+  provider   PaymentProviderName
+  type       String
+  payload    Json
+  receivedAt DateTime            @default(now()) @db.Timestamptz
+  processedAt DateTime?          @db.Timestamptz
+  @@map("webhook_events")
+}
+
+model Transaction {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  type          TxnType
+  orderId       String?  @db.Uuid
+  coachId       String?  @db.Uuid
+  amountPaise   Int
+  ledgerAccount String   // platform_revenue, coach_payable, gst_payable, refunds
+  createdAt     DateTime @default(now()) @db.Timestamptz
+  @@index([coachId, createdAt])
+  @@index([type, createdAt])
+  @@map("transactions")
+}
+
+model Entitlement {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  userId        String      @db.Uuid
+  user          User        @relation(fields: [userId], references: [id])
+  productType   ProductType
+  refId         String      @db.Uuid
+  sourceOrderId String?     @db.Uuid
+  startsAt      DateTime    @default(now()) @db.Timestamptz
+  expiresAt     DateTime?   @db.Timestamptz
+  revokedAt     DateTime?   @db.Timestamptz
+  @@index([userId, refId])
+  @@map("entitlements")
+}
+
+model Subscription {
+  id                     String             @id @default(uuid(7)) @db.Uuid
+  userId                 String             @db.Uuid
+  user                   User               @relation(fields: [userId], references: [id])
+  planId                 String             @db.Uuid
+  plan                   Plan               @relation(fields: [planId], references: [id])
+  providerSubscriptionId String?            @unique
+  status                 SubscriptionStatus @default(CREATED)
+  currentPeriodEnd       DateTime?          @db.Timestamptz
+  createdAt              DateTime           @default(now()) @db.Timestamptz
+  @@index([userId, status])
+  @@map("subscriptions")
+}
+
+model Invoice {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  orderId       String   @unique @db.Uuid
+  order         Order    @relation(fields: [orderId], references: [id])
+  invoiceNumber String   @unique // SRP/2026-27/000123
+  buyerGstin    String?
+  placeOfSupply String   @db.VarChar(4)
+  taxablePaise  Int
+  cgstPaise     Int      @default(0)
+  sgstPaise     Int      @default(0)
+  igstPaise     Int      @default(0)
+  pdfKey        String?
+  issuedAt      DateTime @default(now()) @db.Timestamptz
+  @@map("invoices")
+}
+
+model InvoiceCounter {
+  financialYear String @id // 2026-27
+  lastNumber    Int    @default(0)
+  @@map("invoice_counters")
+}
+
+model RefundRequest {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  orderId      String       @db.Uuid
+  order        Order        @relation(fields: [orderId], references: [id])
+  userId       String       @db.Uuid
+  user         User         @relation(fields: [userId], references: [id])
+  reason       String
+  status       RefundStatus @default(REQUESTED)
+  reviewedById String?      @db.Uuid
+  createdAt    DateTime     @default(now()) @db.Timestamptz
+  @@index([status, createdAt])
+  @@map("refund_requests")
+}
+
+model CoachPayout {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  coachId         String       @db.Uuid
+  coach           CoachProfile @relation(fields: [coachId], references: [userId])
+  periodStart     DateTime     @db.Date
+  periodEnd       DateTime     @db.Date
+  grossPaise      Int
+  commissionPaise Int
+  tdsPaise        Int
+  netPaise        Int
+  status          PayoutStatus @default(PENDING)
+  utr             String?
+  createdAt       DateTime     @default(now()) @db.Timestamptz
+  @@unique([coachId, periodStart])
+  @@map("coach_payouts")
+}
+
+// ───────────────────────── Engagement, audit, analytics ─────────────────────────
+model Notification {
+  id           String              @id @default(uuid(7)) @db.Uuid
+  userId       String              @db.Uuid
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel      NotificationChannel
+  templateKey  String
+  languageCode String              @db.VarChar(8)
+  payload      Json
+  status       NotificationStatus  @default(QUEUED)
+  sentAt       DateTime?           @db.Timestamptz
+  readAt       DateTime?           @db.Timestamptz
+  createdAt    DateTime            @default(now()) @db.Timestamptz
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+model NotificationTemplate {
+  key                String
+  channel            NotificationChannel
+  languageCode       String  @db.VarChar(8)
+  subject            String?
+  body               String
+  providerTemplateId String?
+  @@id([key, channel, languageCode])
+  @@map("notification_templates")
+}
+
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  actorId    String?  @db.Uuid
+  actorRole  String?
+  action     String
+  entityType String
+  entityId   String?
+  before     Json?
+  after      Json?
+  ipHash     String?
+  requestId  String?
+  prevHash   String?
+  hash       String
+  createdAt  DateTime @default(now()) @db.Timestamptz
+  @@index([entityType, entityId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("audit_logs")
+}
+
+model ActivityLog {
+  id        BigInt   @id @default(autoincrement())
+  userId    String?  @db.Uuid
+  event     String
+  meta      Json?
+  createdAt DateTime @default(now()) @db.Timestamptz
+  @@index([userId, createdAt])
+  @@map("activity_logs")
+}
+
+model AnalyticsDaily {
+  date      DateTime @db.Date
+  metric    String
+  dimension String   @default("all") // e.g. "lang:hi", "exam:SSC_CGL"
+  value     Decimal  @db.Decimal(14, 2)
+  @@id([date, metric, dimension])
+  @@map("analytics_daily")
+}
+
+/// Platform-wide settings edited by admins (key/value). e.g. "revenue.defaultCoachShareBps" = 7000
+model PlatformSetting {
+  key         String   @id
+  value       Json
+  updatedById String?  @db.Uuid
+  updatedAt   DateTime @updatedAt @db.Timestamptz
+  @@map("platform_settings")
+}
+
+/// Every change to the default split or a coach override, for audit and payout disputes.
+model RevenueSplitHistory {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  coachId     String?  @db.Uuid // null = platform default
+  oldShareBps Int?
+  newShareBps Int?
+  reason      String
+  changedById String   @db.Uuid
+  effectiveAt DateTime @default(now()) @db.Timestamptz
+  @@index([coachId, effectiveAt(sort: Desc)])
+  @@map("revenue_split_history")
+}
+
+model SeoPage {
+  path         String @id // /ssc-cgl
+  translations Json   // { en: {title, description, keywords, ogImage}, hi: {...} }
+  @@map("seo_pages")
+}

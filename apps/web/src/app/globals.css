@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+/* Design tokens (inspired by a classic coaching-institute look: crimson accent, navy chrome, warm surfaces). */
+@theme {
+  --color-primary: #9b111e;
+  --color-primary-hover: #7a0d17;
+  --color-navy: #0f2a4a;
+  --color-ink: #111827;
+  --color-muted: #6b7280;
+  --color-surface: #ffffff;
+  --color-page: #f8f7f5;
+  --color-success: #15803d;
+  --color-warning: #b45309;
+  --color-danger: #b91c1c;
+  --color-review: #7c3aed;
+  --font-sans: var(--font-inter), var(--font-devanagari), system-ui, sans-serif;
+  --font-heading: var(--font-poppins), var(--font-devanagari), system-ui, sans-serif;
+  --radius-card: 12px;
+}
+
+html { -webkit-text-size-adjust: 100%; }
+body { background: var(--color-page); color: var(--color-ink); font-family: var(--font-sans); }
+h1, h2, h3 { font-family: var(--font-heading); }
+
+/* Devanagari needs extra line height so matras and conjuncts never clip. */
+:lang(hi), .hi { line-height: 1.7; font-family: var(--font-devanagari), var(--font-sans); }
+
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Exam room: no text selection or callouts (copy deterrent; events are also logged). */
+.exam-room { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
