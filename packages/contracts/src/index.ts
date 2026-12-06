@@ -96,6 +96,21 @@ export const QuestionInput = z.object({
 }).strict();
 export type QuestionInput = z.infer<typeof QuestionInput>;
 
+/** Bulk upload: the raw CSV text (UTF-8). dryRun only checks it and creates nothing. */
+export const BulkUploadInput = z.object({
+  csv: z.string().min(10).max(3_000_000),
+  dryRun: z.boolean().default(false),
+}).strict();
+export type BulkUploadInput = z.infer<typeof BulkUploadInput>;
+
+export interface BulkUploadReport {
+  total: number;
+  valid: number;
+  created: Array<{ row: number; id: string }>;
+  duplicates: number[];
+  errors: Array<{ row: number; message: string }>;
+}
+
 // ── Test builder ──
 export const TestInput = z.object({
   examId: z.string().uuid(),

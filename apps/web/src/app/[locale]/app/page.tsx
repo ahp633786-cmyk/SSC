@@ -7,7 +7,7 @@ import { Link } from "@/i18n/routing";
 import { api, ApiError, session } from "@/lib/api";
 
 interface Exam { slug: string; name: string }
-const EXAMS: Exam[] = [{ slug: "ssc-cgl", name: "SSC CGL" }, { slug: "ssc-chsl", name: "SSC CHSL" }, { slug: "ssc-mts", name: "SSC MTS" }, { slug: "ssc-gd", name: "SSC GD" }];
+const EXAMS: Exam[] = ["ssc-cgl", "ssc-chsl", "ssc-mts", "ssc-gd", "ssc-je", "ssc-cpo", "ssc-stenographer", "ssc-selection-post"].map((slug) => ({ slug, name: slug }));
 interface TestCard { id: string; title: string; totalQuestions: number; durationSeconds: number; isFree: boolean }
 
 /** Student dashboard: leads with the next action, then progress. */
@@ -17,7 +17,8 @@ export default function Dashboard() {
   const locale = useLocale();
   const free = useQuery({
     queryKey: ["free-tests", locale],
-    queryFn: async () => (await Promise.all(EXAMS.map((e) => api<TestCard[]>(`/exams/${e.slug}/tests`, { lang: locale })))).flat().filter((x) => x.isFree),
+    queryFn: async () => (await Promise.allSettled(EXAMS.map((e) => api<TestCard[]>(`/exams/${e.slug}/tests`, { lang: locale }))))
+      .flatMap((r) => (r.status === "fulfilled" ? r.value : [])).filter((x) => x.isFree),
   });
 
   return (

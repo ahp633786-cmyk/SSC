@@ -1,9 +1,10 @@
 import { Injectable } from "@nestjs/common";
-import type { QuestionInput } from "@srp/contracts";
+import type { BulkUploadReport, QuestionInput } from "@srp/contracts";
 import { Prisma } from "@srp/db";
 import { PrismaService } from "../../infra/prisma.service";
 import { sha256 } from "../../common/crypto";
 import { AppError, Errors } from "../../common/errors";
+import { parseQuestionCsv } from "./bulk-import";
 
 /** Normalised fingerprint used for exact-duplicate detection within a coach's bank. */
 export function contentHash(text: string, options: string[]): string {
@@ -100,5 +101,64 @@ export class QuestionsService {
         )
       ORDER BY rank DESC
       LIMIT ${limit}`;
+  }
+
+  /** Exams and subjects with English and Hindi names, for the coach screens. */
+  async meta() {
+    const [exams, subjects] = await Promise.all([
+      this.prisma.exam.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, include: { translations: true } }),
+      this.prisma.subject.findMany({ include: { translations: true }, orderBy: { code: "asc" } }),
+    ]);
+    const names = (ts: Array<{ languageCode: string; name: string }>) => Object.fromEntries(ts.map((t) => [t.languageCode, t.name]));
+    return {
+      exams: exams.map((e) => ({ id: e.id, code: e.code, slug: e.slug, name: names(e.translations) })),
+      subjects: subjects.map((x) => ({ id: x.id, code: x.code, name: names(x.translations) })),
+    };
+  }
+
+  /** The coach's own question bank, newest first. */
+  async list(coachId: string, subjectId?: string) {
+    const rows = await this.prisma.question.findMany({
+      where: { coachId, status: "APPROVED", ...(subjectId ? { subjectId } : {}) },
+      orderBy: { createdAt: "desc" },
+      take: 1000,
+      select: {
+        id: true, subjectId: true, difficulty: true, correctOption: true, source: true, createdAt: true,
+        translations: { select: { languageCode: true, questionText: true, translatedBy: true, reviewedAt: true } },
+      },
+    });
+    return rows.map((q) => ({
+      id: q.id, subjectId: q.subjectId, difficulty: q.difficulty, correctOption: q.correctOption, source: q.source, createdAt: q.createdAt,
+      text: Object.fromEntries(q.translations.map((t) => [t.languageCode, t.questionText])),
+      languages: q.translations.filter((t) => t.translatedBy === "HUMAN" || t.reviewedAt).map((t) => t.languageCode),
+    }));
+  }
+
+  /** CSV bulk upload. Bad rows are reported and skipped; good rows are saved. dryRun saves nothing. */
+  async bulkImport(coachId: string, csv: string, dryRun: boolean): Promise<BulkUploadReport> {
+    const subjects = await this.prisma.subject.findMany({ select: { id: true, code: true } });
+    const parsed = parseQuestionCsv(csv, new Map(subjects.map((x) => [x.code, x.id])));
+    if (parsed.length > 1000) throw new AppError("BULK_TOO_MANY_ROWS", 413);
+    const report: BulkUploadReport = { total: parsed.length, valid: 0, created: [], duplicates: [], errors: [] };
+    const seen = new Set<string>();
+    for (const r of parsed) {
+      if ("error" in r) { report.errors.push({ row: r.row, message: r.error }); continue; }
+      report.valid++;
+      const primary = r.input.translations.find((t) => t.languageCode === "en") ?? r.input.translations[0]!;
+      const hash = contentHash(primary.questionText, [primary.optionA, primary.optionB, primary.optionC, primary.optionD]);
+      if (seen.has(hash) || (await this.prisma.question.findFirst({ where: { coachId, contentHash: hash }, select: { id: true } }))) {
+        report.duplicates.push(r.row); continue;
+      }
+      seen.add(hash);
+      if (dryRun) continue;
+      try {
+        const q = await this.create(coachId, r.input, "EXCEL");
+        report.created.push({ row: r.row, id: q.id });
+      } catch (e) {
+        if (e instanceof AppError && e.code === "DUPLICATE_QUESTION") report.duplicates.push(r.row);
+        else throw e;
+      }
+    }
+    return report;
   }
 }

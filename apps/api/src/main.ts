@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { VersioningType } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
+import type { NestExpressApplication } from "@nestjs/platform-express";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import { Logger } from "nestjs-pino";
@@ -9,8 +10,10 @@ import { env } from "./config/env";
 
 async function bootstrap() {
   const config = env(); // fail fast on bad configuration
-  const app = await NestFactory.create(AppModule, { rawBody: true, bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true, bufferLogs: true });
   app.useLogger(app.get(Logger));
+  // Small default body limit; CSV bulk upload is the only large request (4 MB cap).
+  app.useBodyParser("json", { limit: "4mb" });
   // Behind Cloudflare + Caddy: trust exactly those two proxy hops for req.ip.
   app.getHttpAdapter().getInstance().set("trust proxy", 2);
   app.use(helmet({

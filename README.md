@@ -51,16 +51,28 @@ Demo accounts (all use the password `Demo@12345`):
 | --- | --- | --- |
 | Student | `student@demo.local` | Dashboard > **Start test** > choose **English + Hindi** > answer > **Submit test** > see your score and rank |
 | Admin | `admin@demo.local` | Opens **Revenue split**. Change the coach % with a reason, or give one coach a special %. Every change is saved in the history. |
-| Coach | `coach@demo.local` | Can log in. The coach studio screens are not built yet (the API is ready). |
+| Coach | `coach@demo.local` | Opens **Coach studio**: bulk upload questions from a CSV file, generate questions with AI, build a test and publish it. The student then sees it on their dashboard. |
 
 Things worth testing in the exam room:
 - Keys **1 to 4** pick an option, **N** next, **P** previous, **M** mark for review.
 - Refresh the page in the middle of a test. Your answers and the timer continue where they were.
 - Turn off Wi-Fi for a moment. Answers are kept on the device and sent when you are back online.
 
+### Coach studio: bulk upload and AI
+- **Bulk upload**: Coach studio > Bulk upload > **Download template**. Fill it in Excel or Google Sheets (English, Hindi or both), save as **CSV UTF-8**, upload, press **Check file**, then **Import**. Rows with mistakes are listed with their row number and skipped.
+- **AI questions** need an Anthropic API key:
+  1. Create a key at https://console.anthropic.com/ (Settings > API keys).
+  2. Open the `.env` file in the SSC folder with Notepad and set `ANTHROPIC_API_KEY=` to your key. Save.
+  3. Restart the API: `docker compose up -d --force-recreate api`
+  4. Coach studio > AI questions: choose exam, subject, topic and how many, then **Generate**. Drafts appear under **Review drafts** in about a minute. Nothing is added to your bank until you press **Accept**.
+- **Create test**: give it a name, time and marks, tick the questions, then **Save and publish**.
+
 ### 6. Stop it
 Press `Ctrl + C` in the window. To start again later, run `docker compose up` (no `--build` needed unless the code changed).
 To wipe all test data and start fresh: `docker compose down -v`.
+
+### Update to the newest version
+In your SSC folder run `git fetch origin` then `git reset --hard origin/main`, then `docker compose up --build`. Your `.env` file is kept.
 
 ### If something goes wrong
 - **"Cannot connect to the Docker daemon"**: open Docker Desktop and wait for "Engine running".
@@ -124,7 +136,7 @@ pnpm dev
 Security basics already in place: Argon2id passwords, 15-minute access tokens kept in memory, rotating refresh tokens in httpOnly cookies with CSRF protection, server-owned exam timer, payment confirmation only through the signed Razorpay webhook, a tamper-evident audit log, and encryption of sensitive fields.
 
 ### Not built yet
-- Coach studio screens (question bank, test builder, AI generation review). The API for them exists.
+- Editing a single question or test after saving (create a new one for now).
 - Email, SMS and WhatsApp sending are stubs.
 - Background job queue (AI jobs currently run inside the API process).
 - Admin screens other than the revenue split, such as coach approval and metrics (the API exists).

@@ -19,7 +19,14 @@ export function AuthNav() {
   }
 
   if (signedIn) {
-    return <button onClick={logout} className="rounded-lg border border-white/40 px-3 py-2 text-sm hover:bg-white/10">{t("logout")}</button>;
+    const roles = session.user?.roles ?? [];
+    return (
+      <>
+        {roles.includes("COACH") && <Link href="/coach" className="hidden text-sm sm:inline">{t("studio")}</Link>}
+        {roles.includes("ADMIN") && <Link href="/admin/revenue-split" className="hidden text-sm sm:inline">{t("admin")}</Link>}
+        <button onClick={logout} className="rounded-lg border border-white/40 px-3 py-2 text-sm hover:bg-white/10">{t("logout")}</button>
+      </>
+    );
   }
   return (
     <>

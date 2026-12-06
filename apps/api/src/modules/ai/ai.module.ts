@@ -13,6 +13,7 @@ import { AiService } from "./ai.service";
 class AiController {
   constructor(private readonly ai: AiService) {}
   @Post("jobs") create(@CurrentUser() u: AuthUser, @Body(zod(AiGenerateInput)) body: z.infer<typeof AiGenerateInput>) { return this.ai.createJob(u.id, body); }
+  @Get("jobs") jobs(@CurrentUser() u: AuthUser) { return this.ai.listJobs(u.id); }
   @Get("review") queue(@CurrentUser() u: AuthUser) { return this.ai.reviewQueue(u.id); }
   @Post("review/:id/accept")
   accept(@CurrentUser() u: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body(zod(z.object({ edited: AiQuestionDraft.optional() }).strict())) body: { edited?: z.infer<typeof AiQuestionDraft> }) {

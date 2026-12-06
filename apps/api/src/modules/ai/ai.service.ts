@@ -58,6 +58,7 @@ export class AiService {
 
   /** Creates a job and runs it in the background. Results land in the review queue, never in the bank. */
   async createJob(coachId: string, input: z.infer<typeof AiGenerateInput>) {
+    if (!env().ANTHROPIC_API_KEY) throw new AppError("AI_NOT_CONFIGURED", 503);
     if (!(await this.redis.allow(`ai:jobs:${coachId}`, 30, 86_400))) throw Errors.rateLimited();
     const coach = await this.prisma.coachProfile.findUniqueOrThrow({ where: { userId: coachId } });
     const monthStart = new Date(); monthStart.setUTCDate(1); monthStart.setUTCHours(0, 0, 0, 0);
@@ -155,6 +156,13 @@ export class AiService {
     }
     const score = Math.max(0, 100 - flags.length * 20);
     return { flags, score, duplicateOf: dup?.id ?? null, costPaise: extraCost };
+  }
+
+  listJobs(coachId: string) {
+    return this.prisma.aiGenerationJob.findMany({
+      where: { coachId }, orderBy: { createdAt: "desc" }, take: 20,
+      select: { id: true, topicLabel: true, difficulty: true, languageMode: true, count: true, status: true, error: true, createdAt: true, costPaise: true, subjectId: true, _count: { select: { drafts: true } } },
+    });
   }
 
   reviewQueue(coachId: string) {
