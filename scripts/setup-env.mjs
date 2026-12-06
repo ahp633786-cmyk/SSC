@@ -15,7 +15,7 @@ const values = {
   POSTGRES_PASSWORD: randomBytes(24).toString("hex"),
   REDIS_PASSWORD: randomBytes(24).toString("hex"),
 };
-let env = readFileSync(".env.example", "utf8");
+let env = readFileSync(".env.example", "utf8").replace(/\r\n/g, "\n");
 for (const [k, v] of Object.entries(values)) env = env.replace(new RegExp(`^${k}=.*$`, "m"), `${k}=${v}`);
 writeFileSync(".env", env, { mode: 0o600 });
 console.log("Created .env with new secrets. Add your Razorpay and Anthropic keys there when you have them.");

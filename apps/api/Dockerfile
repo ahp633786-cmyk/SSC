@@ -16,7 +16,7 @@ FROM base AS runtime
 ENV NODE_ENV=production
 WORKDIR /repo
 COPY --from=build /repo /repo
-RUN chmod +x apps/api/docker-entrypoint.sh && useradd --system --uid 10001 app && chown -R app /repo
+RUN sed -i "s/\r$//" apps/api/docker-entrypoint.sh && chmod +x apps/api/docker-entrypoint.sh && useradd --system --uid 10001 app && chown -R app /repo
 USER app
 EXPOSE 4000
 ENTRYPOINT ["apps/api/docker-entrypoint.sh"]
