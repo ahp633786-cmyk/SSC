@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button, Card } from "@/components/ui/button";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, formatINR } from "@/lib/api";
 
 interface Overview {
   defaultCoachSharePercent: number;
@@ -15,6 +15,7 @@ interface Overview {
 export default function RevenueSplitPage() {
   const qc = useQueryClient();
   const { data, error } = useQuery({ queryKey: ["revenue-split"], queryFn: () => api<Overview>("/admin/revenue-split") });
+  const { data: money } = useQuery({ queryKey: ["revenue-summary"], queryFn: () => api<{ paidOrders: number; grossPaise: number; gstPaise: number; discountPaise: number; platformPaise: number; coachPaise: number }>("/admin/revenue/summary") });
   const { data: coaches } = useQuery({ queryKey: ["admin-coaches"], queryFn: () => api<Array<{ coachId: string; displayName: string; overridePercent: number | null }>>("/admin/coaches") });
   const [percent, setPercent] = useState<string>("");
   const [reason, setReason] = useState("");
@@ -38,6 +39,13 @@ export default function RevenueSplitPage() {
   return (
     <main className="mx-auto max-w-4xl space-y-6 px-4 py-8">
       <h1 className="text-2xl font-bold">Revenue split</h1>
+      {money && (
+        <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {([["Paid orders", String(money.paidOrders)], ["Collected (incl. GST)", formatINR(money.grossPaise)], ["GST to pay", formatINR(money.gstPaise)], ["Platform share", formatINR(money.platformPaise)], ["Owed to coaches", formatINR(money.coachPaise)]] as const).map(([k, v]) => (
+            <Card key={k} className="p-4"><p className="text-xs text-muted">{k}</p><p className="mt-1 text-lg font-bold">{v}</p></Card>
+          ))}
+        </div>
+      )}
       <Card>
         <h2 className="font-semibold">Platform default</h2>
         <p className="mt-1 text-sm text-muted">

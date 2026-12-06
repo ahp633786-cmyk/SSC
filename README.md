@@ -67,6 +67,16 @@ Things worth testing in the exam room:
   4. Coach studio > AI questions: choose exam, subject, topic and how many, then **Generate**. Drafts appear under **Review drafts** in about a minute. Nothing is added to your bank until you press **Accept**.
 - **Create test**: give it a name, time and marks, tick the questions, then **Save and publish**.
 
+### Paid tests with Razorpay (test mode, no real money)
+1. At https://dashboard.razorpay.com switch to **Test Mode**, then **Account & Settings > API Keys > Generate Test Key**.
+2. Open `.env` in Notepad and set `RAZORPAY_KEY_ID=rzp_test_...` and `RAZORPAY_KEY_SECRET=...`. Save.
+3. Restart the API: `docker compose up -d --force-recreate api`
+4. As the coach, create a test, untick **Free test**, set a price and **Save and publish**.
+5. As the student, open the test from the dashboard (**Test series**), press **Check price**, then **Pay**. In the Razorpay window choose **Netbanking**, any bank, then **Success**.
+6. The test unlocks. See the GST invoice under **My purchases**, the coach's share under Coach studio > **Your earnings**, and totals on the admin **Revenue split** page.
+
+On your computer the payment is confirmed directly with Razorpay, so no webhook is needed. On the live site also add the webhook (see "Deploy to Hostinger") as a backup.
+
 ### 6. Stop it
 Press `Ctrl + C` in the window. To start again later, run `docker compose up` (no `--build` needed unless the code changed).
 To wipe all test data and start fresh: `docker compose down -v`.

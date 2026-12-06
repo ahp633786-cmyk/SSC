@@ -17,6 +17,8 @@ const EnvSchema = z.object({
   RAZORPAY_KEY_ID: z.string().default(""),
   RAZORPAY_KEY_SECRET: z.string().default(""),
   RAZORPAY_WEBHOOK_SECRET: z.string().default(""),
+  /** Only changed for automated tests against a local stand-in. */
+  RAZORPAY_API_BASE: z.string().url().default("https://api.razorpay.com/v1"),
   PLATFORM_STATE_CODE: z.string().length(2).default("DL"),
   ANTHROPIC_API_KEY: z.string().default(""),
   AI_GENERATION_MODEL: z.string().default("claude-sonnet-5-5"),

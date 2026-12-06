@@ -5,7 +5,7 @@ import { useState } from "react";
 import { CoachShell, ErrorText, useMeta, useName, type BankQuestion } from "@/components/coach/shared";
 import { Button, Card } from "@/components/ui/button";
 import { Link } from "@/i18n/routing";
-import { api } from "@/lib/api";
+import { api, formatINR } from "@/lib/api";
 
 interface CoachTest {
   id: string; examId: string; status: string; totalQuestions: number; isFree: boolean; pricePaise: number;
@@ -21,6 +21,7 @@ export default function CoachHome() {
   const meta = useMeta();
   const tests = useQuery({ queryKey: ["coach-tests"], queryFn: () => api<CoachTest[]>("/coach/tests") });
   const bank = useQuery({ queryKey: ["bank", ""], queryFn: () => api<BankQuestion[]>("/coach/questions") });
+  const earnings = useQuery({ queryKey: ["coach-earnings"], queryFn: () => api<{ totalPaise: number; sales: number; recent: Array<{ id: string; paidAt: string; taxablePaise: number; sharePercent: number; coachPaise: number; title: Record<string, string> }> }>("/coach/earnings") });
   const [notice, setNotice] = useState<string | null>(null);
   const act = useMutation({
     mutationFn: ({ id, action }: { id: string; action: "publish" | "unpublish" }) => api(`/coach/tests/${id}/${action}`, { method: "POST", lang: locale }),
@@ -67,6 +68,27 @@ export default function CoachHome() {
               ))}
             </tbody>
           </table>
+        )}
+      </Card>
+      <Card>
+        <h2 className="font-semibold">{t("earnings")}</h2>
+        {earnings.data && earnings.data.sales === 0 && <p className="mt-1 text-sm text-muted">{t("earningsEmpty")}</p>}
+        {earnings.data && earnings.data.sales > 0 && (
+          <>
+            <p className="mt-1 text-xl font-bold">{t("earningsTotal", { amount: formatINR(earnings.data.totalPaise, locale), count: earnings.data.sales })}</p>
+            <table className="mt-3 w-full text-sm">
+              <thead className="text-left text-muted"><tr><th className="py-1">{t("colTest")}</th><th>{t("sale")}</th><th>{t("yourShare")}</th></tr></thead>
+              <tbody>
+                {earnings.data.recent.map((r) => (
+                  <tr key={r.id} className="border-t">
+                    <td className="py-2">{r.title[locale] ?? r.title.en ?? r.title.hi}</td>
+                    <td>{formatINR(r.taxablePaise, locale)}</td>
+                    <td>{formatINR(r.coachPaise, locale)} ({r.sharePercent}%)</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
         )}
       </Card>
     </CoachShell>

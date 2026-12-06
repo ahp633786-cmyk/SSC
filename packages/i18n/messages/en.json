@@ -174,7 +174,13 @@
     "QUESTION_NOT_AVAILABLE": "One of the selected questions is no longer in your bank.",
     "BULK_TOO_MANY_ROWS": "Upload at most 1,000 questions at a time.",
     "VALIDATION_FAILED": "Some fields are missing or invalid. Please check the form.",
-    "DUPLICATE_QUESTION": "This question is already in your bank."
+    "DUPLICATE_QUESTION": "This question is already in your bank.",
+    "PAYMENTS_NOT_CONFIGURED": "Payments are not set up yet. Add the Razorpay keys to the .env file and restart the API.",
+    "PAYMENT_PROVIDER_ERROR": "The payment service did not respond. Please try again.",
+    "PAYMENT_SIGNATURE_INVALID": "We could not verify this payment. If money was deducted, it will be confirmed or refunded automatically.",
+    "COUPON_INVALID": "This coupon is not valid for this test.",
+    "COUPON_ALREADY_USED": "You have already used this coupon.",
+    "QUOTE_EXPIRED": "The price expired. Please check the price again."
   },
   "footer": {
     "about": "About",
@@ -295,6 +301,39 @@
     "saved": "Test saved.",
     "needQuestions": "Pick at least one question.",
     "langs": "Languages",
-    "hindiMissing": "{count} selected questions have no Hindi version, so this test will be English only."
+    "hindiMissing": "{count} selected questions have no Hindi version, so this test will be English only.",
+    "earnings": "Your earnings",
+    "earningsTotal": "{amount} from {count} sales",
+    "earningsEmpty": "No sales yet. Publish a paid test to start earning.",
+    "sale": "Sale",
+    "yourShare": "Your share"
+  },
+  "buy": {
+    "price": "Price",
+    "coupon": "Coupon code (optional)",
+    "apply": "Check price",
+    "subtotal": "Price",
+    "discount": "Discount",
+    "gst": "GST (18%)",
+    "total": "Total",
+    "pay": "Pay {amount}",
+    "paying": "Opening payment…",
+    "confirming": "Confirming your payment…",
+    "success": "Payment successful. The test is unlocked.",
+    "owned": "You own this test.",
+    "locked": "Buy this test to start it.",
+    "cancelled": "Payment was cancelled. You have not been charged.",
+    "failed": "Payment failed: {reason}",
+    "paidTests": "Test series",
+    "view": "View",
+    "myPurchases": "My purchases",
+    "noPurchases": "No purchases yet.",
+    "invoice": "Invoice",
+    "paidOn": "Paid on",
+    "placeOfSupply": "Place of supply",
+    "cgst": "CGST",
+    "sgst": "SGST",
+    "igst": "IGST",
+    "print": "Print"
   }
 }

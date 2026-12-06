@@ -84,12 +84,80 @@ export class CommerceService {
     return { orderId: order.id, providerOrderId, amountPaise: order.totalPaise, keyId: env().RAZORPAY_KEY_ID };
   }
 
-  /** Called after Checkout returns. Confirms the signature for UX only; access waits for the webhook. */
+  /**
+   * Called after Checkout returns. The signature proves the browser saw a real payment;
+   * we then ask Razorpay directly (server to server) for the payment and grant access only
+   * if it is captured, belongs to this order and has the exact amount. The webhook does the
+   * same thing independently, so whichever arrives first fulfils the order exactly once.
+   */
   async confirmClient(userId: string, p: { providerOrderId: string; providerPaymentId: string; signature: string }) {
     const payment = await this.prisma.payment.findUnique({ where: { providerOrderId: p.providerOrderId }, include: { order: true } });
     if (!payment || payment.order.userId !== userId) throw Errors.notFound("ORDER");
     if (!this.provider.verifyClientSignature(p)) throw new AppError("PAYMENT_SIGNATURE_INVALID", 400);
-    return { orderId: payment.orderId, status: payment.order.status };
+    if (payment.order.status !== "PAID") {
+      let rp = await this.provider.fetchPayment(p.providerPaymentId);
+      if (rp.orderId !== p.providerOrderId) throw new AppError("PAYMENT_SIGNATURE_INVALID", 400);
+      if (rp.status === "authorized") rp = await this.provider.capture(rp.id, payment.amountPaise);
+      if (rp.status === "captured") {
+        await this.fulfil({ providerOrderId: rp.orderId, providerPaymentId: rp.id, amountPaise: rp.amountPaise, currency: rp.currency, method: rp.method });
+      }
+    }
+    const order = await this.prisma.order.findUniqueOrThrow({ where: { id: payment.orderId }, select: { id: true, status: true } });
+    return { orderId: order.id, status: order.status };
+  }
+
+  /** What the test page needs: price, the product to buy, and whether this user already has access. */
+  async testAccess(userId: string, testId: string) {
+    const test = await this.prisma.test.findUnique({ where: { id: testId }, include: { translations: true } });
+    if (!test || test.status !== "PUBLISHED") throw Errors.notFound("TEST");
+    const product = test.isFree ? null : await this.prisma.product.findUnique({ where: { type_refId: { type: "TEST", refId: test.id } } });
+    const now = new Date();
+    const entitled = test.isFree || !!(await this.prisma.entitlement.findFirst({
+      where: { userId, refId: testId, revokedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, select: { id: true },
+    }));
+    return {
+      testId: test.id, isFree: test.isFree, pricePaise: test.pricePaise, productId: product?.isActive ? product.id : null, entitled,
+      title: Object.fromEntries(test.translations.map((t) => [t.languageCode, t.title])),
+      totalQuestions: test.totalQuestions, durationSeconds: test.durationSeconds, marksCorrect: Number(test.marksCorrect), marksNegative: Number(test.marksNegative),
+    };
+  }
+
+  /** Coach earnings from the ledger: their share of every paid sale, using the split in force at payment time. */
+  async coachEarnings(coachId: string) {
+    const [sum, items] = await Promise.all([
+      this.prisma.transaction.aggregate({ where: { coachId, ledgerAccount: "coach_payable" }, _sum: { amountPaise: true }, _count: true }),
+      this.prisma.orderItem.findMany({
+        where: { coachId, order: { status: "PAID" } }, orderBy: { order: { paidAt: "desc" } }, take: 50,
+        select: { id: true, pricePaise: true, coachShareBps: true, order: { select: { paidAt: true, subtotalPaise: true, discountPaise: true } }, product: { select: { refId: true } } },
+      }),
+    ]);
+    const tests = await this.prisma.testTranslation.findMany({ where: { testId: { in: items.map((i) => i.product.refId) } } });
+    return {
+      totalPaise: sum._sum.amountPaise ?? 0,
+      sales: sum._count,
+      recent: items.map((i) => {
+        const o = i.order;
+        const taxable = o.subtotalPaise ? Math.round((i.pricePaise / o.subtotalPaise) * (o.subtotalPaise - o.discountPaise)) : 0;
+        return {
+          id: i.id, paidAt: o.paidAt, taxablePaise: taxable, sharePercent: (i.coachShareBps ?? 0) / 100,
+          coachPaise: splitAmount(taxable, i.coachShareBps ?? 0).coachPaise,
+          title: Object.fromEntries(tests.filter((t) => t.testId === i.product.refId).map((t) => [t.languageCode, t.title])),
+        };
+      }),
+    };
+  }
+
+  /** Platform-wide money summary for the admin. */
+  async revenueSummary() {
+    const [orders, ledger] = await Promise.all([
+      this.prisma.order.aggregate({ where: { status: "PAID" }, _sum: { totalPaise: true, gstPaise: true, discountPaise: true }, _count: true }),
+      this.prisma.transaction.groupBy({ by: ["ledgerAccount"], where: { ledgerAccount: { in: ["platform_revenue", "coach_payable"] } }, _sum: { amountPaise: true } }),
+    ]);
+    const get = (k: string) => ledger.find((l) => l.ledgerAccount === k)?._sum.amountPaise ?? 0;
+    return {
+      paidOrders: orders._count, grossPaise: orders._sum.totalPaise ?? 0, gstPaise: orders._sum.gstPaise ?? 0,
+      discountPaise: orders._sum.discountPaise ?? 0, platformPaise: get("platform_revenue"), coachPaise: get("coach_payable"),
+    };
   }
 
   async handleWebhook(rawBody: Buffer, headers: Record<string, string | string[] | undefined>) {
@@ -108,9 +176,11 @@ export class CommerceService {
     return { ok: true };
   }
 
-  private async fulfil(event: WebhookEvent) {
+  private async fulfil(event: Pick<WebhookEvent, "providerOrderId" | "providerPaymentId" | "amountPaise" | "currency" | "method">) {
     if (!event.providerOrderId) return;
     await this.prisma.$transaction(async (tx) => {
+      // Row lock: the webhook and the browser confirmation may arrive together; only one fulfils.
+      await tx.$queryRaw`SELECT o.id FROM orders o JOIN payments p ON p."orderId" = o.id WHERE p."providerOrderId" = ${event.providerOrderId} FOR UPDATE OF o`;
       const payment = await tx.payment.findUnique({ where: { providerOrderId: event.providerOrderId }, include: { order: { include: { items: { include: { product: true } } } } } });
       if (!payment) { this.logger.warn(`Webhook for unknown order ${event.providerOrderId}`); return; }
       const order = payment.order;
@@ -164,7 +234,16 @@ export class CommerceService {
     });
   }
 
-  orders(userId: string) {
-    return this.prisma.order.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, include: { items: true, invoice: true } });
+  async orders(userId: string) {
+    const orders = await this.prisma.order.findMany({
+      where: { userId, status: "PAID" }, orderBy: { createdAt: "desc" }, take: 100,
+      include: { items: { include: { product: { select: { refId: true, type: true } } } }, invoice: true },
+    });
+    const titles = await this.prisma.testTranslation.findMany({ where: { testId: { in: orders.flatMap((o) => o.items.map((i) => i.product.refId)) } } });
+    return orders.map((o) => ({
+      id: o.id, paidAt: o.paidAt, subtotalPaise: o.subtotalPaise, discountPaise: o.discountPaise, gstPaise: o.gstPaise, totalPaise: o.totalPaise,
+      invoice: o.invoice && { number: o.invoice.invoiceNumber, cgstPaise: o.invoice.cgstPaise, sgstPaise: o.invoice.sgstPaise, igstPaise: o.invoice.igstPaise, placeOfSupply: o.invoice.placeOfSupply },
+      items: o.items.map((i) => ({ testId: i.product.refId, pricePaise: i.pricePaise, title: Object.fromEntries(titles.filter((t) => t.testId === i.product.refId).map((t) => [t.languageCode, t.title])) })),
+    }));
   }
 }

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, HttpCode, Module, Post, Req } from "@nestjs/common";
+import { Body, Controller, Get, Headers, HttpCode, Module, Param, ParseUUIDPipe, Post, Req } from "@nestjs/common";
 import { SkipThrottle } from "@nestjs/throttler";
 import type { RawBodyRequest } from "@nestjs/common";
 import type { Request } from "express";
@@ -28,6 +28,15 @@ class CommerceController {
 
   @Roles("STUDENT") @Post("orders/confirm") @HttpCode(200)
   confirm(@CurrentUser() u: AuthUser, @Body(zod(ConfirmInput)) b: z.infer<typeof ConfirmInput>) { return this.commerce.confirmClient(u.id, b); }
+
+  @Get("tests/:id/access")
+  access(@CurrentUser() u: AuthUser, @Param("id", ParseUUIDPipe) id: string) { return this.commerce.testAccess(u.id, id); }
+
+  @Roles("COACH") @Get("coach/earnings")
+  earnings(@CurrentUser() u: AuthUser) { return this.commerce.coachEarnings(u.id); }
+
+  @Roles("ADMIN") @Get("admin/revenue/summary")
+  revenue() { return this.commerce.revenueSummary(); }
 
   @Roles("STUDENT") @Get("orders")
   list(@CurrentUser() u: AuthUser) { return this.commerce.orders(u.id); }
