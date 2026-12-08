@@ -49,5 +49,5 @@ class CommerceController {
   }
 }
 
-@Module({ controllers: [CommerceController], providers: [CommerceService, RazorpayProvider, RevenueSplitService], exports: [RevenueSplitService] })
+@Module({ controllers: [CommerceController], providers: [CommerceService, RazorpayProvider, RevenueSplitService], exports: [RevenueSplitService, RazorpayProvider] })
 export class CommerceModule {}

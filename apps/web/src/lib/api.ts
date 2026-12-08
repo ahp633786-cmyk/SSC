@@ -43,6 +43,8 @@ function sendToLogin() {
 }
 
 export async function api<T>(path: string, init: RequestInit & { json?: unknown; lang?: string } = {}, retry = true): Promise<T> {
+  // After a page reload the access token is gone; get a new one first instead of failing once with 401.
+  if (!accessToken && retry && !path.startsWith("/auth/") && (readCookie("__Host-srp_csrf") ?? readCookie("srp_csrf"))) await refresh();
   const headers = new Headers(init.headers);
   if (init.json !== undefined) headers.set("Content-Type", "application/json");
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);

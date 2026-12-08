@@ -184,7 +184,20 @@
     "PAYMENT_KEYS_REJECTED": "Razorpay rejected the keys in the .env file. Copy the test Key ID and Key Secret again from the Razorpay dashboard (Test Mode), with no spaces or quotes, then restart the API.",
     "CANNOT_SUSPEND_SELF": "You cannot suspend your own account.",
     "COUPON_CODE_TAKEN": "A coupon with this code already exists.",
-    "UNAUTHORIZED": "Your session has ended. Please log in again."
+    "UNAUTHORIZED": "Your session has ended. Please log in again.",
+    "CANNOT_DELETE_SELF": "You cannot delete your own account.",
+    "CANNOT_DELETE_ADMIN": "Admin accounts cannot be deleted here.",
+    "REFUND_IN_PROGRESS": "A refund for this order is already being processed. Try again in a minute.",
+    "ORDER_NOT_REFUNDABLE": "This order cannot be refunded (it is not paid or is already fully refunded).",
+    "REFUND_AMOUNT_INVALID": "The refund amount must be more than zero and not more than what is left on the order.",
+    "REFUND_PROVIDER_FAILED": "Razorpay did not accept the refund. Check the Razorpay dashboard and try again.",
+    "REFUND_ALREADY_DECIDED": "This refund request has already been handled.",
+    "PAYOUT_AMOUNT_INVALID": "The payout must be more than zero and not more than the coach's unpaid balance.",
+    "PAYOUT_ALREADY_CLOSED": "This payout is already marked as paid or failed.",
+    "UTR_REQUIRED": "Enter the bank UTR / reference number to mark the payout as paid.",
+    "ALREADY_EXISTS": "Something with this code or slug already exists.",
+    "IN_USE": "This is still in use, so it cannot be deleted. Remove it from tests or questions first, or turn it off instead.",
+    "RANGE_INVALID": "The start month must be before the end month."
   },
   "footer": {
     "about": "About",
@@ -310,7 +323,9 @@
     "earningsTotal": "{amount} from {count} sales",
     "earningsEmpty": "No sales yet. Publish a paid test to start earning.",
     "sale": "Sale",
-    "yourShare": "Your share"
+    "yourShare": "Your share",
+    "category": "Category",
+    "noCategory": "No category"
   },
   "buy": {
     "price": "Price",
@@ -338,6 +353,8 @@
     "cgst": "CGST",
     "sgst": "SGST",
     "igst": "IGST",
-    "print": "Print"
+    "print": "Print",
+    "refundedFull": "Refunded (access removed)",
+    "refundedPart": "Partly refunded"
   }
 }

@@ -17,7 +17,7 @@ export default function NewTestPage() {
   const qc = useQueryClient();
   const meta = useMeta();
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [f, setF] = useState({ examId: "", titleEn: "", titleHi: "", kind: "FULL", difficulty: "MEDIUM", minutes: 60, marksCorrect: 2, marksNegative: 0.5, maxAttempts: 1, shuffle: false, isFree: true, price: 49 });
+  const [f, setF] = useState({ examId: "", categoryId: "", titleEn: "", titleHi: "", kind: "FULL", difficulty: "MEDIUM", minutes: 60, marksCorrect: 2, marksNegative: 0.5, maxAttempts: 1, shuffle: false, isFree: true, price: 49 });
   const allBank = useQuery({ queryKey: ["bank", ""], queryFn: () => api<BankQuestion[]>("/coach/questions") });
   const noHindi = allBank.data?.filter((q) => selected.has(q.id) && !q.languages.includes("hi")).length ?? 0;
   const [localError, setLocalError] = useState<string | null>(null);
@@ -39,7 +39,7 @@ export default function NewTestPage() {
       const test = await api<{ id: string }>("/coach/tests", {
         method: "POST", lang: locale,
         json: {
-          examId: f.examId || meta.data?.exams[0]?.id, kind: f.kind, difficulty: f.difficulty,
+          examId: f.examId || meta.data?.exams[0]?.id, categoryId: f.categoryId || undefined, kind: f.kind, difficulty: f.difficulty,
           title: { en: f.titleEn.trim() || undefined, hi: f.titleHi.trim() || undefined },
           durationMinutes: f.minutes, durationSeconds: 0, marksCorrect: f.marksCorrect, marksNegative: f.marksNegative,
           maxAttempts: f.maxAttempts, shuffleQuestions: f.shuffle, allowResume: true,
@@ -76,6 +76,14 @@ export default function NewTestPage() {
               {meta.data?.exams.map((x) => <option key={x.id} value={x.id}>{name(x.name)}</option>)}
             </select>
           </label>
+          {!!meta.data?.categories?.length && (
+            <label className="text-sm">{t("category")}
+              <select value={f.categoryId} onChange={set("categoryId")} className={inputCls}>
+                <option value="">{t("noCategory")}</option>
+                {meta.data.categories.map((c) => <option key={c.id} value={c.id}>{name(c.name)}</option>)}
+              </select>
+            </label>
+          )}
           <label className="text-sm">{t("kind")}
             <select value={f.kind} onChange={set("kind")} className={inputCls}>
               {(["FULL", "SECTIONAL", "CHAPTER", "PYQ", "DAILY"] as const).map((k) => <option key={k} value={k}>{t(`kind_${k}`)}</option>)}

@@ -105,14 +105,16 @@ export class QuestionsService {
 
   /** Exams and subjects with English and Hindi names, for the coach screens. */
   async meta() {
-    const [exams, subjects] = await Promise.all([
+    const [exams, subjects, categories] = await Promise.all([
       this.prisma.exam.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, include: { translations: true } }),
       this.prisma.subject.findMany({ include: { translations: true }, orderBy: { code: "asc" } }),
+      this.prisma.category.findMany({ orderBy: { slug: "asc" } }),
     ]);
     const names = (ts: Array<{ languageCode: string; name: string }>) => Object.fromEntries(ts.map((t) => [t.languageCode, t.name]));
     return {
       exams: exams.map((e) => ({ id: e.id, code: e.code, slug: e.slug, name: names(e.translations) })),
       subjects: subjects.map((x) => ({ id: x.id, code: x.code, name: names(x.translations) })),
+      categories: categories.map((c) => ({ id: c.id, slug: c.slug, name: c.name as Record<string, string> })),
     };
   }
 

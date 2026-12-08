@@ -64,6 +64,8 @@ export class AdminPortalController {
 
   @Post("users/:id/restore") @HttpCode(204)
   async restore(@CurrentUser() u: AuthUser, @Param("id", ParseUUIDPipe) id: string) {
+    const user = await this.prisma.user.findUnique({ where: { id }, select: { deletedAt: true } });
+    if (!user || user.deletedAt) throw Errors.notFound("USER");
     await this.prisma.user.update({ where: { id }, data: { status: "ACTIVE" } });
     await this.audit.record({ actorId: u.id, actorRole: "ADMIN", action: "USER_RESTORED", entityType: "user", entityId: id });
   }

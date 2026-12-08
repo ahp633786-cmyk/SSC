@@ -7,7 +7,7 @@ import { Link } from "@/i18n/routing";
 import { api, formatINR } from "@/lib/api";
 
 interface Order {
-  id: string; paidAt: string; subtotalPaise: number; discountPaise: number; gstPaise: number; totalPaise: number;
+  id: string; status: string; refundedPaise: number; paidAt: string; subtotalPaise: number; discountPaise: number; gstPaise: number; totalPaise: number;
   invoice: { number: string; cgstPaise: number; sgstPaise: number; igstPaise: number; placeOfSupply: string } | null;
   items: Array<{ testId: string; pricePaise: number; title: Partial<Record<"en" | "hi", string>> }>;
 }
@@ -44,6 +44,7 @@ export default function OrdersPage() {
               {o.invoice && o.invoice.igstPaise > 0 && <><dt>{t("igst")} 18%</dt><dd className="text-right">{inr(o.invoice.igstPaise)}</dd></>}
               {o.invoice && o.invoice.cgstPaise > 0 && <><dt>{t("cgst")} 9%</dt><dd className="text-right">{inr(o.invoice.cgstPaise)}</dd><dt>{t("sgst")} 9%</dt><dd className="text-right">{inr(o.invoice.sgstPaise)}</dd></>}
               <dt className="font-semibold">{t("total")}</dt><dd className="text-right font-semibold">{inr(o.totalPaise)}</dd>
+              {o.refundedPaise > 0 && <><dt className="text-danger">{o.status === "REFUNDED" ? t("refundedFull") : t("refundedPart")}</dt><dd className="text-right text-danger">− {inr(o.refundedPaise)}</dd></>}
               {o.invoice && <><dt className="text-muted">{t("placeOfSupply")}</dt><dd className="text-right text-muted">{o.invoice.placeOfSupply}</dd></>}
             </dl>
           </Card>

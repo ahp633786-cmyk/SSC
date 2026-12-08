@@ -127,7 +127,7 @@ export class CommerceService {
     const [sum, items] = await Promise.all([
       this.prisma.transaction.aggregate({ where: { coachId, ledgerAccount: "coach_payable" }, _sum: { amountPaise: true }, _count: true }),
       this.prisma.orderItem.findMany({
-        where: { coachId, order: { status: "PAID" } }, orderBy: { order: { paidAt: "desc" } }, take: 50,
+        where: { coachId, order: { status: { in: ["PAID", "PARTIALLY_REFUNDED"] } } }, orderBy: { order: { paidAt: "desc" } }, take: 50,
         select: { id: true, pricePaise: true, coachShareBps: true, order: { select: { paidAt: true, subtotalPaise: true, discountPaise: true } }, product: { select: { refId: true } } },
       }),
     ]);
@@ -150,7 +150,7 @@ export class CommerceService {
   /** Platform-wide money summary for the admin. */
   async revenueSummary() {
     const [orders, ledger] = await Promise.all([
-      this.prisma.order.aggregate({ where: { status: "PAID" }, _sum: { totalPaise: true, gstPaise: true, discountPaise: true }, _count: true }),
+      this.prisma.order.aggregate({ where: { status: { in: ["PAID", "PARTIALLY_REFUNDED"] } }, _sum: { totalPaise: true, gstPaise: true, discountPaise: true }, _count: true }),
       this.prisma.transaction.groupBy({ by: ["ledgerAccount"], where: { ledgerAccount: { in: ["platform_revenue", "coach_payable"] } }, _sum: { amountPaise: true } }),
     ]);
     const get = (k: string) => ledger.find((l) => l.ledgerAccount === k)?._sum.amountPaise ?? 0;
@@ -236,12 +236,12 @@ export class CommerceService {
 
   async orders(userId: string) {
     const orders = await this.prisma.order.findMany({
-      where: { userId, status: "PAID" }, orderBy: { createdAt: "desc" }, take: 100,
-      include: { items: { include: { product: { select: { refId: true, type: true } } } }, invoice: true },
+      where: { userId, status: { in: ["PAID", "PARTIALLY_REFUNDED", "REFUNDED"] } }, orderBy: { createdAt: "desc" }, take: 100,
+      include: { items: { include: { product: { select: { refId: true, type: true } } } }, invoice: true, refundRequests: { where: { status: "PROCESSED" }, select: { amountPaise: true } } },
     });
     const titles = await this.prisma.testTranslation.findMany({ where: { testId: { in: orders.flatMap((o) => o.items.map((i) => i.product.refId)) } } });
     return orders.map((o) => ({
-      id: o.id, paidAt: o.paidAt, subtotalPaise: o.subtotalPaise, discountPaise: o.discountPaise, gstPaise: o.gstPaise, totalPaise: o.totalPaise,
+      id: o.id, status: o.status, refundedPaise: o.refundRequests.reduce((a, r) => a + (r.amountPaise ?? 0), 0), paidAt: o.paidAt, subtotalPaise: o.subtotalPaise, discountPaise: o.discountPaise, gstPaise: o.gstPaise, totalPaise: o.totalPaise,
       invoice: o.invoice && { number: o.invoice.invoiceNumber, cgstPaise: o.invoice.cgstPaise, sgstPaise: o.invoice.sgstPaise, igstPaise: o.invoice.igstPaise, placeOfSupply: o.invoice.placeOfSupply },
       items: o.items.map((i) => ({ testId: i.product.refId, pricePaise: i.pricePaise, title: Object.fromEntries(titles.filter((t) => t.testId === i.product.refId).map((t) => [t.languageCode, t.title])) })),
     }));

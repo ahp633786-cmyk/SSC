@@ -913,6 +913,9 @@ model RefundRequest {
   reason       String
   status       RefundStatus @default(REQUESTED)
   reviewedById String?      @db.Uuid
+  amountPaise      Int?
+  providerRefundId String?
+  processedAt      DateTime? @db.Timestamptz
   createdAt    DateTime     @default(now()) @db.Timestamptz
   @@index([status, createdAt])
   @@map("refund_requests")
@@ -930,8 +933,10 @@ model CoachPayout {
   netPaise        Int
   status          PayoutStatus @default(PENDING)
   utr             String?
+  paidAt          DateTime?    @db.Timestamptz
+  note            String?
   createdAt       DateTime     @default(now()) @db.Timestamptz
-  @@unique([coachId, periodStart])
+  @@index([coachId, createdAt])
   @@map("coach_payouts")
 }
 

@@ -4,20 +4,21 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Link } from "@/i18n/routing";
 import { API_URL, formatINR } from "@/lib/api";
+import { examName, getExams } from "@/lib/catalog";
 
-const EXAMS: Record<string, string> = {
-  "ssc-cgl": "SSC CGL", "ssc-chsl": "SSC CHSL", "ssc-mts": "SSC MTS", "ssc-gd": "SSC GD Constable",
-  "ssc-je": "SSC JE", "ssc-cpo": "SSC CPO", "ssc-stenographer": "SSC Stenographer", "ssc-selection-post": "SSC Selection Post",
-};
+async function findExam(slug: string, locale: string) {
+  const e = (await getExams()).find((x) => x.slug === slug);
+  return e ? examName(e, locale) : undefined;
+}
 
 interface TestCard { id: string; slug: string; title: string; totalQuestions: number; durationSeconds: number; isFree: boolean; pricePaise: number; languages: string[] }
 type Params = { params: Promise<{ locale: string; exam: string }> };
 
-export function generateStaticParams() { return Object.keys(EXAMS).map((exam) => ({ exam })); }
+export async function generateStaticParams() { return (await getExams()).map((e) => ({ exam: e.slug })); }
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { locale, exam } = await params;
-  const name = EXAMS[exam];
+  const name = await findExam(exam, locale);
   if (!name) return {};
   const t = await getTranslations({ locale, namespace: "meta" });
   const path = `/${exam}`;
@@ -32,7 +33,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function ExamHub({ params }: Params) {
   const { locale, exam } = await params;
-  const name = EXAMS[exam];
+  const name = await findExam(exam, locale);
   if (!name) notFound();
   setRequestLocale(locale);
   const t = await getTranslations("test");

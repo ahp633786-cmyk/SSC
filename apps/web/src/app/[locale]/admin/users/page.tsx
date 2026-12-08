@@ -22,13 +22,17 @@ export default function AdminUsers() {
   const params = new URLSearchParams(Object.entries({ q: debounced, role, status }).filter(([, v]) => v));
   const users = useQuery({ queryKey: ["admin-users", params.toString()], queryFn: () => api<{ total: number; users: U[] }>(`/admin/users?${params}`) });
   const act = useMutation({
-    mutationFn: ({ id, action, reason }: { id: string; action: "suspend" | "restore"; reason?: string }) =>
-      api(`/admin/users/${id}/${action}`, { method: "POST", json: action === "suspend" ? { reason } : undefined }),
+    mutationFn: ({ id, action, reason }: { id: string; action: "suspend" | "restore" | "delete"; reason?: string }) =>
+      api(`/admin/users/${id}/${action}`, { method: "POST", json: action === "restore" ? undefined : { reason } }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["admin-users"] }),
   });
   function suspend(u: U) {
     const reason = window.prompt(`Suspend ${u.email}? They will be logged out and cannot log in. Reason (kept in the audit log):`);
     if (reason !== null) act.mutate({ id: u.id, action: "suspend", reason: reason.trim() || undefined });
+  }
+  function remove(u: U) {
+    const typed = window.prompt(`Delete ${u.email} permanently?\n\nTheir name, email, phone and password are wiped and they are logged out. Orders and invoices are kept for tax records. This cannot be undone.\n\nType DELETE to confirm:`);
+    if (typed?.trim().toUpperCase() === "DELETE") act.mutate({ id: u.id, action: "delete", reason: "Deleted by admin" });
   }
   const sel = "rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm";
   return (
@@ -58,6 +62,7 @@ export default function AdminUsers() {
                   {u.status === "ACTIVE"
                     ? <button className="text-danger underline" disabled={act.isPending} onClick={() => suspend(u)}>Suspend</button>
                     : <button className="text-primary underline" disabled={act.isPending} onClick={() => act.mutate({ id: u.id, action: "restore" })}>Restore</button>}
+                  {!u.roles.includes("ADMIN") && <button className="ml-3 text-danger underline" disabled={act.isPending} onClick={() => remove(u)}>Delete</button>}
                 </td>
               </tr>
             ))}

@@ -11,6 +11,7 @@ export type Names = Partial<Record<"en" | "hi", string>>;
 export interface Meta {
   exams: Array<{ id: string; code: string; slug: string; name: Names }>;
   subjects: Array<{ id: string; code: string; name: Names }>;
+  categories: Array<{ id: string; slug: string; name: Names }>;
 }
 export interface BankQuestion {
   id: string; subjectId: string; difficulty: "EASY" | "MEDIUM" | "HARD"; correctOption: string;

@@ -77,6 +77,14 @@ Things worth testing in the exam room:
 
 On your computer the payment is confirmed directly with Razorpay, so no webhook is needed. On the live site also add the webhook (see "Deploy to Hostinger") as a backup.
 
+### Super admin portal
+Log in as `admin@demo.local` / `Demo@12345`. You land on **Admin dashboard**.
+- **Analytics**: Users (total, active, new registrations, retention, growth charts), Coaches (approval queue, revenue report with CSV), Revenue (daily, weekly, monthly, annual, by coach, category and exam), System (active sessions, live test takers, server health, API traffic, AI usage and cost).
+- **Users**: search, suspend, restore and delete accounts. Delete wipes personal details but keeps orders and invoices for tax records.
+- **Exams & categories**: add, edit, hide or delete exams (they appear on the home page within a minute), test categories and question tags, in English and Hindi.
+- **Finance**: Payments (search, refund all or part of an order), Refunds, Transactions (the money ledger), GST report (monthly CGST/SGST/IGST by state, CSV for your CA) and Coach payouts (create a payout with TDS, send the money from your bank, then mark it paid with the UTR number).
+- Every change is recorded in the **Audit log**.
+
 ### 6. Stop it
 Press `Ctrl + C` in the window. To start again later, run `docker compose up` (no `--build` needed unless the code changed).
 To wipe all test data and start fresh: `docker compose down -v`.

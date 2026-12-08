@@ -8,6 +8,9 @@ import { PrismaService } from "../../infra/prisma.service";
 import { CommerceModule } from "../commerce/commerce.module";
 import { RevenueSplitService } from "../commerce/revenue-split.service";
 import { AdminPortalController } from "./admin-portal.controller";
+import { AdminOpsController, CatalogController } from "./admin-ops.controller";
+import { AnalyticsService } from "./analytics.service";
+import { FinanceService } from "./finance.service";
 
 const Percent = z.number().min(0).max(100).multipleOf(0.01);
 const SetDefaultSplit = z.object({ coachSharePercent: Percent, reason: z.string().trim().min(3).max(300) }).strict();
@@ -84,7 +87,7 @@ class AdminController {
       this.prisma.coachProfile.count({ where: { approvalStatus: "PENDING" } }),
       this.prisma.user.count({ where: { createdAt: { gte: since(1) } } }),
       this.prisma.attempt.count({ where: { status: "IN_PROGRESS" } }),
-      this.prisma.order.aggregate({ where: { status: "PAID", paidAt: { gte: since(30) } }, _sum: { totalPaise: true } }),
+      this.prisma.order.aggregate({ where: { status: { in: ["PAID", "PARTIALLY_REFUNDED"] }, paidAt: { gte: since(30) } }, _sum: { totalPaise: true } }),
       this.prisma.user.groupBy({ by: ["preferredLanguage"], _count: { _all: true } }),
     ]);
     return {
@@ -95,5 +98,5 @@ class AdminController {
   }
 }
 
-@Module({ imports: [CommerceModule], controllers: [AdminController, AdminPortalController] })
+@Module({ imports: [CommerceModule], controllers: [AdminController, AdminPortalController, AdminOpsController, CatalogController], providers: [AnalyticsService, FinanceService] })
 export class AdminModule {}
