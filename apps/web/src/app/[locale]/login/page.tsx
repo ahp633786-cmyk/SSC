@@ -22,7 +22,10 @@ export default function LoginPage() {
         json: { email: form.get("email"), password: form.get("password"), preferredLanguage: form.get("preferredLanguage") },
       });
       session.set(tokens);
-      const dest = tokens.user.roles.includes("ADMIN") ? "/admin/revenue-split" : tokens.user.roles.includes("COACH") ? "/coach" : "/app";
+      // Return to the page that asked for login, but only a path on this site.
+      const next = new URLSearchParams(window.location.search).get("next");
+      if (next && /^\/(?!\/)[\w\-/.?=&%]*$/.test(next)) { window.location.replace(next); return; }
+      const dest = tokens.user.roles.includes("ADMIN") ? "/admin" : tokens.user.roles.includes("COACH") ? "/coach" : "/app";
       router.replace(dest, { locale: tokens.user.preferredLanguage });
     } catch (err) {
       const code = err instanceof ApiError ? err.problem.code : "generic";

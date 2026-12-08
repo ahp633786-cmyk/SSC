@@ -181,7 +181,10 @@
     "COUPON_INVALID": "This coupon is not valid for this test.",
     "COUPON_ALREADY_USED": "You have already used this coupon.",
     "QUOTE_EXPIRED": "The price expired. Please check the price again.",
-    "PAYMENT_KEYS_REJECTED": "Razorpay rejected the keys in the .env file. Copy the test Key ID and Key Secret again from the Razorpay dashboard (Test Mode), with no spaces or quotes, then restart the API."
+    "PAYMENT_KEYS_REJECTED": "Razorpay rejected the keys in the .env file. Copy the test Key ID and Key Secret again from the Razorpay dashboard (Test Mode), with no spaces or quotes, then restart the API.",
+    "CANNOT_SUSPEND_SELF": "You cannot suspend your own account.",
+    "COUPON_CODE_TAKEN": "A coupon with this code already exists.",
+    "UNAUTHORIZED": "Your session has ended. Please log in again."
   },
   "footer": {
     "about": "About",

@@ -112,12 +112,19 @@ export class AuthService {
     const session = await this.prisma.session.findUnique({ where: { refreshTokenHash: sha256(refreshToken) } });
     if (!session) throw Errors.unauthorized();
     if (session.revokedAt) {
+      // Grace window: two tabs (or a reload mid-refresh) may present the same token within
+      // seconds of its rotation. That is not theft, so continue the family instead of killing it.
+      if (await this.redis.get(`rt:rotated:${session.id}`)) {
+        if (session.expiresAt < new Date()) throw Errors.unauthorized();
+        return this.issueSession(session.userId, session.familyId, { ...ctx, deviceFingerprint: session.deviceFingerprint ?? undefined });
+      }
       await this.prisma.session.updateMany({ where: { familyId: session.familyId, revokedAt: null }, data: { revokedAt: new Date() } });
       await this.audit.record({ actorId: session.userId, action: "REFRESH_TOKEN_REUSE", entityType: "session", entityId: session.id, ipHash: ctx.ipHash });
       throw Errors.unauthorized();
     }
     if (session.expiresAt < new Date()) throw Errors.unauthorized();
     await this.prisma.session.update({ where: { id: session.id }, data: { revokedAt: new Date() } });
+    await this.redis.set(`rt:rotated:${session.id}`, "1", "EX", 30);
     return this.issueSession(session.userId, session.familyId, { ...ctx, deviceFingerprint: session.deviceFingerprint ?? undefined });
   }
 
@@ -128,6 +135,7 @@ export class AuthService {
 
   private async issueSession(userId: string, familyId: string, ctx: ClientContext): Promise<IssuedSession> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { roles: { include: { role: true } } } });
+    if (user.status !== "ACTIVE") throw Errors.unauthorized();
     const refreshToken = randomToken(48);
     const refreshExpiresAt = new Date(Date.now() + env().REFRESH_TOKEN_TTL_DAYS * 86_400_000);
     const session = await this.prisma.session.create({

@@ -1,6 +1,7 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { AdminShell } from "@/components/admin/AdminShell";
 import { Button, Card } from "@/components/ui/button";
 import { api, ApiError, formatINR } from "@/lib/api";
 
@@ -32,12 +33,11 @@ export default function RevenueSplitPage() {
     onSuccess: onDone, onError: onErr,
   });
 
-  if (error) return <p className="p-8 text-danger">{error instanceof ApiError ? error.problem.code : "Error"}</p>;
   const pct = Number(percent);
   const preview = percent !== "" && pct >= 0 && pct <= 100;
 
   return (
-    <main className="mx-auto max-w-4xl space-y-6 px-4 py-8">
+    <AdminShell>
       <h1 className="text-2xl font-bold">Revenue split</h1>
       {money && (
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -110,6 +110,6 @@ export default function RevenueSplitPage() {
         </table>
       </Card>
       {msg && <p role="status" className="text-sm">{msg}</p>}
-    </main>
+    </AdminShell>
   );
 }

@@ -50,7 +50,7 @@ Demo accounts (all use the password `Demo@12345`):
 | Who | Email | What to try |
 | --- | --- | --- |
 | Student | `student@demo.local` | Dashboard > **Start test** > choose **English + Hindi** > answer > **Submit test** > see your score and rank |
-| Admin | `admin@demo.local` | Opens **Revenue split**. Change the coach % with a reason, or give one coach a special %. Every change is saved in the history. |
+| Admin | `admin@demo.local` | Opens the **Admin portal**: overview numbers, approve new coaches, search and suspend users, see and unpublish tests, orders with CSV download, discount coupons, revenue split and the audit log. |
 | Coach | `coach@demo.local` | Opens **Coach studio**: bulk upload questions from a CSV file, generate questions with AI, build a test and publish it. The student then sees it on their dashboard. |
 
 Things worth testing in the exam room:
@@ -149,4 +149,3 @@ Security basics already in place: Argon2id passwords, 15-minute access tokens ke
 - Editing a single question or test after saving (create a new one for now).
 - Email, SMS and WhatsApp sending are stubs.
 - Background job queue (AI jobs currently run inside the API process).
-- Admin screens other than the revenue split, such as coach approval and metrics (the API exists).

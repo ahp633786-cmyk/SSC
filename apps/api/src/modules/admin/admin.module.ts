@@ -2,11 +2,12 @@ import { Body, Controller, Get, HttpCode, Module, Param, ParseUUIDPipe, Post, Pu
 import { z } from "zod";
 import { AuditService } from "../../common/audit.service";
 import { CurrentUser, Roles, type AuthUser } from "../../common/auth.decorators";
-import { Errors } from "../../common/errors";
+import { AppError, Errors } from "../../common/errors";
 import { zod } from "../../common/zod.pipe";
 import { PrismaService } from "../../infra/prisma.service";
 import { CommerceModule } from "../commerce/commerce.module";
 import { RevenueSplitService } from "../commerce/revenue-split.service";
+import { AdminPortalController } from "./admin-portal.controller";
 
 const Percent = z.number().min(0).max(100).multipleOf(0.01);
 const SetDefaultSplit = z.object({ coachSharePercent: Percent, reason: z.string().trim().min(3).max(300) }).strict();
@@ -65,6 +66,7 @@ class AdminController {
 
   @Post("users/:id/suspend") @HttpCode(204)
   async suspend(@CurrentUser() u: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body(zod(Decision)) b: z.infer<typeof Decision>) {
+    if (id === u.id) throw new AppError("CANNOT_SUSPEND_SELF");
     await this.prisma.$transaction([
       this.prisma.user.update({ where: { id }, data: { status: "SUSPENDED" } }),
       this.prisma.session.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } }),
@@ -93,5 +95,5 @@ class AdminController {
   }
 }
 
-@Module({ imports: [CommerceModule], controllers: [AdminController] })
+@Module({ imports: [CommerceModule], controllers: [AdminController, AdminPortalController] })
 export class AdminModule {}

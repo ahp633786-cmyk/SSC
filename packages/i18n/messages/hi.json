@@ -181,7 +181,10 @@
     "COUPON_INVALID": "यह कूपन इस टेस्ट के लिए मान्य नहीं है।",
     "COUPON_ALREADY_USED": "आप यह कूपन पहले ही उपयोग कर चुके हैं।",
     "QUOTE_EXPIRED": "कीमत की समय-सीमा समाप्त हो गई। कृपया कीमत फिर से देखें।",
-    "PAYMENT_KEYS_REJECTED": "Razorpay ने .env फ़ाइल की keys अस्वीकार कर दीं। Razorpay डैशबोर्ड (Test Mode) से Key ID और Key Secret दोबारा कॉपी करें, बिना स्पेस या कोट्स के, फिर API को फिर से शुरू करें।"
+    "PAYMENT_KEYS_REJECTED": "Razorpay ने .env फ़ाइल की keys अस्वीकार कर दीं। Razorpay डैशबोर्ड (Test Mode) से Key ID और Key Secret दोबारा कॉपी करें, बिना स्पेस या कोट्स के, फिर API को फिर से शुरू करें।",
+    "CANNOT_SUSPEND_SELF": "आप अपना खाता निलंबित नहीं कर सकते।",
+    "COUPON_CODE_TAKEN": "इस कोड का कूपन पहले से मौजूद है।",
+    "UNAUTHORIZED": "आपका सत्र समाप्त हो गया। कृपया फिर से लॉग इन करें।"
   },
   "footer": {
     "about": "हमारे बारे में",

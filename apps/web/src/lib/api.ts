@@ -35,6 +35,13 @@ async function refresh(): Promise<boolean> {
   return refreshing;
 }
 
+/** Session ended (expired, logged out elsewhere, or suspended): go to login and come back afterwards. */
+function sendToLogin() {
+  if (typeof window === "undefined" || /\/login$/.test(window.location.pathname)) return;
+  const prefix = window.location.pathname.startsWith("/hi/") ? "/hi" : "";
+  window.location.assign(`${prefix}/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+}
+
 export async function api<T>(path: string, init: RequestInit & { json?: unknown; lang?: string } = {}, retry = true): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.json !== undefined) headers.set("Content-Type", "application/json");
@@ -47,6 +54,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown;
     body: init.json !== undefined ? JSON.stringify(init.json) : init.body,
   });
   if (res.status === 401 && retry && (await refresh())) return api<T>(path, init, false);
+  if (res.status === 401 && !path.startsWith("/auth/")) sendToLogin();
   if (!res.ok) {
     const problem = (await res.json().catch(() => ({ code: "NETWORK", status: res.status, title: "Error", type: "about:blank" }))) as ProblemDetails;
     throw new ApiError(res.status, problem);
