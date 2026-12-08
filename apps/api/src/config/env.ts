@@ -14,8 +14,9 @@ const EnvSchema = z.object({
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
   FIELD_ENCRYPTION_KEY_B64: z.string().refine((s) => Buffer.from(s, "base64").length === 32, "must be 32 bytes base64"),
-  RAZORPAY_KEY_ID: z.string().default(""),
-  RAZORPAY_KEY_SECRET: z.string().default(""),
+  // Trim stray spaces/quotes people often paste into .env.
+  RAZORPAY_KEY_ID: z.string().default("").transform((s) => s.trim().replace(/^["']|["']$/g, "")),
+  RAZORPAY_KEY_SECRET: z.string().default("").transform((s) => s.trim().replace(/^["']|["']$/g, "")),
   RAZORPAY_WEBHOOK_SECRET: z.string().default(""),
   /** Only changed for automated tests against a local stand-in. */
   RAZORPAY_API_BASE: z.string().url().default("https://api.razorpay.com/v1"),

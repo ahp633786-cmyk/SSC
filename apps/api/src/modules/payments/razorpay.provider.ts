@@ -42,7 +42,7 @@ export class RazorpayProvider implements PaymentProvider {
     if (!res.ok) {
       const detail = await res.text().catch(() => "");
       this.logger.warn(`Razorpay ${method} ${path.replace(/\/[a-z]+_[A-Za-z0-9]+/g, "/:id")} failed: ${res.status} ${detail.slice(0, 200)}`);
-      throw new AppError(res.status === 401 ? "PAYMENTS_NOT_CONFIGURED" : "PAYMENT_PROVIDER_ERROR", res.status === 401 ? 503 : 502);
+      throw new AppError(res.status === 401 ? "PAYMENT_KEYS_REJECTED" : "PAYMENT_PROVIDER_ERROR", 502);
     }
     return (await res.json()) as T;
   }
